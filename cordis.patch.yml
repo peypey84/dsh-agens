@@ -1,0 +1,8 @@
+- insert:
+    - id: agnes
+      name: 'dsh-agens'
+      config:
+        apiKey: ''
+        disabled: false
+        imageDir: ''
+        videoDir: ''

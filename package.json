@@ -1,0 +1,66 @@
+{
+  "name": "dsh-agens",
+  "version": "1.0.0",
+  "description": "Agnes AI 生图与生视频插件：agnes_image / agnes_video / agnes_video_status，并在 DSH 设置页提供插件开关与 API Key 填写栏。",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "dsh-agens contributors",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "agnes",
+    "image-generation",
+    "video-generation"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/peypey84/dsh-agens.git"
+  },
+  "bugs": {
+    "url": "https://github.com/peypey84/dsh-agens/issues"
+  },
+  "homepage": "https://github.com/peypey84/dsh-agens#readme",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.20.0"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "package.json",
+    "icon.svg",
+    "locale",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "screenshots.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}
