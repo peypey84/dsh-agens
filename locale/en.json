@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Agnes AI",
-    "description": "Agnes AI image generation and video creation plugin: provides the agnes_image, agnes_video and agnes_video_status tools. In DSH “Settings → Agnes AI” you can enable or pause the plugin and enter the API key; changes take effect immediately without restarting.",
+    "description": "Agnes AI image generation and video creation plugin: provides the agnes_image, agnes_video and agnes_video_status tools. In DSH “Settings → Agnes AI” you can enable or pause the plugin, enter the API key, and set separate image and video output folders; changes take effect immediately without restarting.",
     "detail": "docs/DETAIL.md"
   }
 }

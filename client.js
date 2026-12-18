@@ -2,7 +2,8 @@
  * dsh-agens — browser half.
  *
  * Adds one page to the Settings dialog (`settings.section`): "Agnes AI".
- * The page reads and writes this plugin's own Config fields (`apiKey`, `disabled`)
+ * The page reads and writes this plugin's own Config fields (`apiKey`, `disabled`,
+ * `imageDir`, `videoDir`)
  * through the host bridge `/api/dsh-agens/settings/{describe,mutate}`, so edits
  * land in the profile's cordis.patch.yml and take effect live (both fields are
  * volatile and read on every tool call by the host half).
@@ -49,6 +50,15 @@ window.__ModuleLoader__.load({
         saved: 'API Key 已保存，立即生效。',
         saveFailed: '保存失败',
         keyRequired: 'API Key 不能为空。',
+        outputGroup: '输出目录',
+        outputHint: '分别设置图片和视频的保存位置。留空使用默认目录；支持绝对路径和 ~，相对路径按 DSH 进程的工作目录解析。',
+        imageDirLabel: '图片输出目录',
+        videoDirLabel: '视频输出目录',
+        imageDirPlaceholder: '留空使用用户的 Pictures/AgnesOutputs',
+        videoDirPlaceholder: '留空使用用户的 Videos/AgnesOutputs',
+        saveDirs: '保存目录',
+        dirsSaved: '输出目录已保存，后续生成立即使用新位置。',
+        dirsFailed: '保存输出目录失败',
         switchSavedOn: '插件已启用，立即生效。',
         switchSavedOff: '插件已暂停，立即生效。',
         switchFailed: '切换失败',
@@ -83,6 +93,15 @@ window.__ModuleLoader__.load({
         saved: 'API key saved and active immediately.',
         saveFailed: 'Save failed',
         keyRequired: 'API key cannot be empty.',
+        outputGroup: 'Output folders',
+        outputHint: 'Set separate save locations for images and videos. Leave a field empty to use its default. Absolute paths and ~ are supported; relative paths resolve from the DSH process working directory.',
+        imageDirLabel: 'Image output folder',
+        videoDirLabel: 'Video output folder',
+        imageDirPlaceholder: 'Empty uses Pictures/AgnesOutputs',
+        videoDirPlaceholder: 'Empty uses Videos/AgnesOutputs',
+        saveDirs: 'Save folders',
+        dirsSaved: 'Output folders saved. New generations will use them immediately.',
+        dirsFailed: 'Failed to save output folders',
         switchSavedOn: 'Plugin enabled. Takes effect immediately.',
         switchSavedOff: 'Plugin paused. Takes effect immediately.',
         switchFailed: 'Switch failed',
@@ -199,6 +218,10 @@ window.__ModuleLoader__.load({
       var state = _state[0], setState = _state[1]
       var _draft = React.useState('')
       var draft = _draft[0], setDraft = _draft[1]
+      var _imageDraft = React.useState('')
+      var imageDraft = _imageDraft[0], setImageDraft = _imageDraft[1]
+      var _videoDraft = React.useState('')
+      var videoDraft = _videoDraft[0], setVideoDraft = _videoDraft[1]
       var _show = React.useState(false)
       var show = _show[0], setShow = _show[1]
       var _busy = React.useState('')
@@ -226,6 +249,8 @@ window.__ModuleLoader__.load({
           if (body && body.ok && body.value) {
             setState({ phase: 'ready', value: body.value, error: '' })
             setDraft(typeof body.value.apiKey === 'string' ? body.value.apiKey : '')
+            setImageDraft(typeof body.value.imageDir === 'string' ? body.value.imageDir : '')
+            setVideoDraft(typeof body.value.videoDir === 'string' ? body.value.videoDir : '')
           } else {
             setState({ phase: 'error', value: null, error: errorText(t, body && body.message ? body.message : t.loadFailed, body) })
           }
@@ -243,10 +268,10 @@ window.__ModuleLoader__.load({
         flashTimer.current = setTimeout(function () { if (mounted.current) setSavedFlash(false) }, 1800)
       }
 
-      function mutate(ops, okText, failText) {
+      function mutate(ops, okText, failText, kind) {
         var value = state.value
         if (!value) return Promise.resolve(false)
-        setBusy('mutate')
+        setBusy(kind || 'mutate')
         setNotice(null)
         return requestJson(MUTATE_PATH, {
           method: 'POST',
@@ -259,7 +284,7 @@ window.__ModuleLoader__.load({
           if (r.status === 200 && body && body.ok && body.value) {
             setState({ phase: 'ready', value: body.value, error: '' })
             setNotice({ tone: 'ok', text: okText })
-            return true
+            return body.value
           }
           if (r.status === 409 || (body && body.code === 'settings-conflict')) {
             setNotice({ tone: 'error', text: t.conflict })
@@ -280,7 +305,7 @@ window.__ModuleLoader__.load({
         var checked = !!e.target.checked
         var value = state.value
         if (!value || busy) return
-        mutate([{ op: 'set', path: ['disabled'], value: !checked }], checked ? t.switchSavedOn : t.switchSavedOff, t.switchFailed)
+        mutate([{ op: 'set', path: ['disabled'], value: !checked }], checked ? t.switchSavedOn : t.switchSavedOff, t.switchFailed, 'switch')
       }
 
       function onSaveKey() {
@@ -291,10 +316,26 @@ window.__ModuleLoader__.load({
           setNotice({ tone: 'error', text: t.keyRequired })
           return
         }
-        mutate([{ op: 'set', path: ['apiKey'], value: next }], t.saved, t.saveFailed).then(function (ok) {
+        mutate([{ op: 'set', path: ['apiKey'], value: next }], t.saved, t.saveFailed, 'key').then(function (ok) {
           if (ok && mounted.current) {
             setDraft(next)
             flashSaved()
+          }
+        })
+      }
+
+      function onSaveDirs() {
+        var value = state.value
+        if (!value || busy) return
+        var nextImage = imageDraft.trim()
+        var nextVideo = videoDraft.trim()
+        mutate([
+          { op: 'set', path: ['imageDir'], value: nextImage },
+          { op: 'set', path: ['videoDir'], value: nextVideo },
+        ], t.dirsSaved, t.dirsFailed, 'dirs').then(function (ok) {
+          if (ok && mounted.current) {
+            setImageDraft(nextImage)
+            setVideoDraft(nextVideo)
           }
         })
       }
@@ -317,8 +358,9 @@ window.__ModuleLoader__.load({
       var enabled = value.disabled !== true
       var writable = value.writable !== false
       var dirty = draft.trim() !== (value.apiKey || '').trim()
+      var dirsDirty = imageDraft.trim() !== (value.imageDir || '').trim() || videoDraft.trim() !== (value.videoDir || '').trim()
       var hasKey = typeof value.apiKey === 'string' && value.apiKey.length > 0
-      var working = busy === 'mutate'
+      var working = !!busy
 
       return h('div', { className: 'dsha-page' },
         h('div', { className: 'dsha-head' },
@@ -357,16 +399,53 @@ window.__ModuleLoader__.load({
               h('button', {
                 type: 'button', className: 'dsha-btn', disabled: !writable || working || !dirty,
                 onClick: onSaveKey,
-              }, working ? t.saving : t.save),
+              }, busy === 'key' ? t.saving : t.save),
               h('button', {
                 type: 'button', className: 'dsha-btn dsha-btn--quiet', disabled: working || !dirty,
                 onClick: function () { setDraft(value.apiKey || ''); setNotice(null) },
               }, t.reset)),
             h('p', { className: 'dsha-hint' }, hasKey ? t.configured : t.notConfigured)),
-          notice || savedFlash ? h('p', {
-            className: 'dsha-notice ' + (notice ? (notice.tone === 'ok' ? 'dsha-notice--ok' : notice.tone === 'error' ? 'dsha-notice--error' : 'dsha-notice--info') : 'dsha-notice--ok'),
-            role: notice && notice.tone === 'error' ? 'alert' : 'status',
-          }, notice ? notice.text : t.saved) : null),
+        ),
+        h('div', { className: 'dsha-card' },
+          h('div', { className: 'dsha-groupTitle' }, t.outputGroup),
+          h('p', { className: 'dsha-hint' }, t.outputHint),
+          h('div', { className: 'dsha-keyForm' },
+            h('label', { className: 'dsha-switchLabel', htmlFor: 'dsha-imageDir' }, t.imageDirLabel),
+            h('input', {
+              id: 'dsha-imageDir', className: 'dsha-input', type: 'text',
+              autoComplete: 'off', spellCheck: false,
+              'aria-label': t.imageDirLabel, placeholder: t.imageDirPlaceholder,
+              value: imageDraft, disabled: !writable || working,
+              onChange: function (e) { setImageDraft(e.target.value); if (notice && notice.tone === 'error') setNotice(null) },
+              onKeyDown: function (e) { if (e.key === 'Enter' && dirsDirty && !working) onSaveDirs() },
+            })),
+          h('div', { className: 'dsha-keyForm' },
+            h('label', { className: 'dsha-switchLabel', htmlFor: 'dsha-videoDir' }, t.videoDirLabel),
+            h('input', {
+              id: 'dsha-videoDir', className: 'dsha-input', type: 'text',
+              autoComplete: 'off', spellCheck: false,
+              'aria-label': t.videoDirLabel, placeholder: t.videoDirPlaceholder,
+              value: videoDraft, disabled: !writable || working,
+              onChange: function (e) { setVideoDraft(e.target.value); if (notice && notice.tone === 'error') setNotice(null) },
+              onKeyDown: function (e) { if (e.key === 'Enter' && dirsDirty && !working) onSaveDirs() },
+            })),
+          h('div', { className: 'dsha-keyRow' },
+            h('button', {
+              type: 'button', className: 'dsha-btn', disabled: !writable || working || !dirsDirty,
+              onClick: onSaveDirs,
+            }, busy === 'dirs' ? t.saving : t.saveDirs),
+            h('button', {
+              type: 'button', className: 'dsha-btn dsha-btn--quiet', disabled: working || !dirsDirty,
+              onClick: function () {
+                setImageDraft(typeof value.imageDir === 'string' ? value.imageDir : '')
+                setVideoDraft(typeof value.videoDir === 'string' ? value.videoDir : '')
+                setNotice(null)
+              },
+            }, t.reset))),
+        notice || savedFlash ? h('p', {
+          className: 'dsha-notice ' + (notice ? (notice.tone === 'ok' ? 'dsha-notice--ok' : notice.tone === 'error' ? 'dsha-notice--error' : 'dsha-notice--info') : 'dsha-notice--ok'),
+          role: notice && notice.tone === 'error' ? 'alert' : 'status',
+        }, notice ? notice.text : t.saved) : null,
         h('div', { className: 'dsha-row' },
           h('p', { className: 'dsha-foot' }, writable ? t.footer : t.readOnly),
           h('button', { type: 'button', className: 'dsha-btn dsha-btn--quiet', disabled: working, onClick: function () { setNotice(null); load() } }, t.refresh)))

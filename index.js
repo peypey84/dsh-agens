@@ -460,6 +460,7 @@ const statusTool = (config) => ({
 
 const BRIDGE_PREFIX = '/api/dsh-agens/settings'
 const MAX_BODY = 64 * 1024
+const MAX_DIRECTORY_LENGTH = 4096
 
 function sendJson(res, status, body) {
   if (res.writableEnded) return
@@ -493,7 +494,7 @@ function readJson(req) {
   })
 }
 
-/** 在 settings 服务描述中定位本插件的表单（配置级字段只有 apiKey 与 disabled）。 */
+/** 在 settings 服务描述中定位本插件的表单。 */
 function findOwnForm(svc) {
   let list
   try { list = svc.describe() } catch (error) { throw new Error(`读取配置失败：${error?.message || error}`) }
@@ -504,15 +505,18 @@ function findOwnForm(svc) {
     if (found) return found
   }
   return list.find((d) => {
-    const keys = Object.keys(d?.schema?.dict ?? {}).sort()
-    return keys.length === 2 && keys[0] === 'apiKey' && keys[1] === 'disabled'
+    const keys = Object.keys(d?.schema?.dict ?? {})
+    return keys.includes('apiKey') && keys.includes('disabled')
   })
 }
 
 function formValue(descriptor) {
+  const value = descriptor?.value
   return {
-    apiKey: typeof descriptor?.value?.apiKey === 'string' ? descriptor.value.apiKey : '',
-    disabled: descriptor?.value?.disabled === true,
+    apiKey: typeof value?.apiKey === 'string' ? value.apiKey : '',
+    disabled: value?.disabled === true,
+    imageDir: typeof value?.imageDir === 'string' ? value.imageDir : '',
+    videoDir: typeof value?.videoDir === 'string' ? value.videoDir : '',
     revision: typeof descriptor?.revision === 'number' ? descriptor.revision : 0,
   }
 }
@@ -558,6 +562,11 @@ function registerSettingsBridge(ctx, webServer, disposers) {
         } else if (key === 'disabled') {
           if (typeof op.value !== 'boolean') return sendJson(res, 400, { ok: false, code: 'bad-request', message: '开关值必须是布尔值。' })
           ops.push({ op: 'set', path: ['disabled'], value: op.value })
+        } else if (key === 'imageDir' || key === 'videoDir') {
+          if (typeof op.value !== 'string' || op.value.length > MAX_DIRECTORY_LENGTH) {
+            return sendJson(res, 400, { ok: false, code: 'bad-request', message: `输出目录必须是不超过 ${MAX_DIRECTORY_LENGTH} 个字符的字符串。` })
+          }
+          ops.push({ op: 'set', path: [key], value: op.value.trim() })
         } else {
           return sendJson(res, 400, { ok: false, code: 'bad-request', message: '不允许修改该配置项。' })
         }
@@ -660,4 +669,4 @@ export function apply(ctx, config = {}) {
   log(ctx, 'dsh-agens: 已加载（工具 agnes_image / agnes_video / agnes_video_status，设置桥 /api/dsh-agens/settings/*）')
 }
 
-export const __internals = { readField, snapshot, requestJson, generateImage, createVideo, getVideoStatus, formValue, findOwnForm, outputDirectory, IMAGE_MODEL, VIDEO_MODEL, API_BASE, DEFAULT_IMAGE_DIR, DEFAULT_VIDEO_DIR }
+export const __internals = { readField, snapshot, requestJson, generateImage, createVideo, getVideoStatus, formValue, findOwnForm, registerSettingsBridge, outputDirectory, IMAGE_MODEL, VIDEO_MODEL, API_BASE, DEFAULT_IMAGE_DIR, DEFAULT_VIDEO_DIR, MAX_DIRECTORY_LENGTH }

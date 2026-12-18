@@ -1,7 +1,7 @@
 {
   "name": "dsh-agens",
-  "version": "1.0.0",
-  "description": "Agnes AI 生图与生视频插件：agnes_image / agnes_video / agnes_video_status，并在 DSH 设置页提供插件开关与 API Key 填写栏。",
+  "version": "1.1.0",
+  "description": "Agnes AI 生图与生视频插件：agnes_image / agnes_video / agnes_video_status，并在 DSH 设置页提供插件开关、API Key 以及图片、视频各自的输出目录入口。",
   "license": "MIT",
   "publishConfig": {
     "access": "public"

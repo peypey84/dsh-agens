@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { Readable } from 'node:stream'
 
 import {
   apply,
@@ -15,6 +16,10 @@ import {
 
 const {
   outputDirectory,
+  formValue,
+  findOwnForm,
+  registerSettingsBridge,
+  MAX_DIRECTORY_LENGTH,
   DEFAULT_IMAGE_DIR,
   DEFAULT_VIDEO_DIR,
 } = __internals
@@ -304,4 +309,165 @@ test('插件工具包装把实时目录配置传给下载函数，并可正常�
     registered.dispose()
   }
   assert.equal(registered.tools.size, 0)
+})
+
+function createSettingsService(initial = {}) {
+  let revision = 1
+  const value = {
+    apiKey: 'fake-key-for-controls-test',
+    disabled: false,
+    imageDir: '',
+    videoDir: '',
+    ...initial,
+  }
+  const calls = []
+  return {
+    writable: true,
+    calls,
+    get value() { return value },
+    get revision() { return revision },
+    describe() {
+      return [{
+        ns: 'agnes',
+        value: { ...value },
+        revision,
+        schema: { dict: { apiKey: {}, disabled: {}, imageDir: {}, videoDir: {} } },
+      }]
+    },
+    async mutate(ns, ops, expectedRevision) {
+      calls.push({ ns, ops, expectedRevision })
+      if (expectedRevision !== revision) throw Object.assign(new Error('revision conflict'), { status: 409 })
+      for (const op of ops) {
+        assert.equal(op.op, 'set')
+        assert.equal(op.path.length, 1)
+        value[op.path[0]] = op.value
+      }
+      revision += 1
+    },
+  }
+}
+
+async function callBridge(handler, { method = 'GET', body } = {}) {
+  const request = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
+  request.method = method
+  const response = {
+    status: 0,
+    headers: {},
+    body: undefined,
+    writableEnded: false,
+    writeHead(status, headers) { this.status = status; this.headers = headers },
+    end(payload) {
+      this.writableEnded = true
+      if (payload !== undefined) this.body = JSON.parse(payload)
+    },
+  }
+  await handler(request, response)
+  return response
+}
+
+function mountSettingsBridge(service) {
+  const routes = new Map()
+  const disposers = []
+  const ctx = { get(name) { return name === 'settings' ? service : undefined } }
+  const webServer = { register(route) { routes.set(route.path, route.handler); return () => routes.delete(route.path) } }
+  registerSettingsBridge(ctx, webServer, disposers)
+  return { routes, dispose() { for (const off of disposers.splice(0)) off() } }
+}
+
+test('设置表单值包含两个独立目录，且可通过配置字段定位', () => {
+  const descriptor = {
+    ns: 'custom-agnes-namespace',
+    value: { apiKey: 'fake-key-for-controls-test', disabled: false, imageDir: 'D:/out/images', videoDir: 'D:/out/videos' },
+    revision: 7,
+    schema: { dict: { apiKey: {}, disabled: {}, imageDir: {}, videoDir: {} } },
+  }
+  const svc = { describe: () => [descriptor] }
+  assert.equal(findOwnForm(svc), descriptor)
+  assert.deepEqual(formValue(descriptor), {
+    apiKey: 'fake-key-for-controls-test',
+    disabled: false,
+    imageDir: 'D:/out/images',
+    videoDir: 'D:/out/videos',
+    revision: 7,
+  })
+  assert.deepEqual(formValue(null), { apiKey: '', disabled: false, imageDir: '', videoDir: '', revision: 0 })
+})
+
+test('设置桥可分别保存图片和视频目录，保留密钥并支持清空恢复默认', async () => {
+  const service = createSettingsService({ imageDir: 'D:/old/images', videoDir: 'D:/old/videos' })
+  const bridge = mountSettingsBridge(service)
+  try {
+    const base = '/api/dsh-agens/settings'
+    const described = await callBridge(bridge.routes.get(`${base}/describe`))
+    assert.equal(described.status, 200)
+    assert.equal(described.body.ok, true)
+    assert.equal(described.body.value.writable, true)
+    assert.equal(described.body.value.imageDir, 'D:/old/images')
+    assert.equal(described.body.value.videoDir, 'D:/old/videos')
+
+    const saved = await callBridge(bridge.routes.get(`${base}/mutate`), {
+      method: 'POST',
+      body: {
+        expectedRevision: 1,
+        ops: [
+          { op: 'set', path: ['imageDir'], value: '  D:/AI/images  ' },
+          { op: 'set', path: ['videoDir'], value: '~/Videos/Agnes' },
+        ],
+      },
+    })
+    assert.equal(saved.status, 200)
+    assert.equal(saved.body.ok, true)
+    assert.equal(saved.body.value.imageDir, 'D:/AI/images')
+    assert.equal(saved.body.value.videoDir, '~/Videos/Agnes')
+    assert.equal(saved.body.value.apiKey, 'fake-key-for-controls-test')
+    assert.equal(service.value.imageDir, 'D:/AI/images')
+    assert.equal(service.value.videoDir, '~/Videos/Agnes')
+    assert.equal(service.value.apiKey, 'fake-key-for-controls-test')
+    assert.deepEqual(service.calls[0], {
+      ns: 'agnes',
+      expectedRevision: 1,
+      ops: [
+        { op: 'set', path: ['imageDir'], value: 'D:/AI/images' },
+        { op: 'set', path: ['videoDir'], value: '~/Videos/Agnes' },
+      ],
+    })
+
+    const cleared = await callBridge(bridge.routes.get(`${base}/mutate`), {
+      method: 'POST',
+      body: { expectedRevision: 2, ops: [{ op: 'set', path: ['imageDir'], value: '' }] },
+    })
+    assert.equal(cleared.status, 200)
+    assert.equal(cleared.body.value.imageDir, '')
+    assert.equal(cleared.body.value.videoDir, '~/Videos/Agnes')
+    assert.equal(cleared.body.value.revision, 3)
+  } finally {
+    bridge.dispose()
+  }
+})
+
+test('设置桥拒绝非字符串或过长的输出目录，且不写入配置', async () => {
+  const service = createSettingsService()
+  const bridge = mountSettingsBridge(service)
+  try {
+    const mutate = bridge.routes.get('/api/dsh-agens/settings/mutate')
+    for (const value of [123, null, 'x'.repeat(MAX_DIRECTORY_LENGTH + 1)]) {
+      const response = await callBridge(mutate, {
+        method: 'POST',
+        body: { expectedRevision: 1, ops: [{ op: 'set', path: ['videoDir'], value }] },
+      })
+      assert.equal(response.status, 400)
+      assert.equal(response.body.ok, false)
+      assert.equal(response.body.code, 'bad-request')
+    }
+    const unknown = await callBridge(mutate, {
+      method: 'POST',
+      body: { expectedRevision: 1, ops: [{ op: 'set', path: ['other'], value: 'x' }] },
+    })
+    assert.equal(unknown.status, 400)
+    assert.equal(service.calls.length, 0)
+    assert.equal(service.value.videoDir, '')
+    assert.equal(service.revision, 1)
+  } finally {
+    bridge.dispose()
+  }
 })
