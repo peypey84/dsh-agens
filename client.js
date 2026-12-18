@@ -51,11 +51,16 @@ window.__ModuleLoader__.load({
         saveFailed: '保存失败',
         keyRequired: 'API Key 不能为空。',
         outputGroup: '输出目录',
-        outputHint: '分别设置图片和视频的保存位置。留空使用默认目录；支持绝对路径和 ~，相对路径按 DSH 进程的工作目录解析。',
+        outputHint: '分别选择图片和视频的保存位置；点击“选择目录”打开系统文件夹弹窗，清空后使用默认目录。',
         imageDirLabel: '图片输出目录',
         videoDirLabel: '视频输出目录',
-        imageDirPlaceholder: '留空使用用户的 Pictures/AgnesOutputs',
-        videoDirPlaceholder: '留空使用用户的 Videos/AgnesOutputs',
+        imageDirPlaceholder: '默认：用户的 Pictures/AgnesOutputs',
+        videoDirPlaceholder: '默认：用户的 Videos/AgnesOutputs',
+        chooseDir: '选择目录',
+        clearDir: '清空（使用默认）',
+        pickFailed: '打开目录选择弹窗失败',
+        pickCancelled: '已取消选择',
+        pickBusy: '正在等待目录选择…',
         saveDirs: '保存目录',
         dirsSaved: '输出目录已保存，后续生成立即使用新位置。',
         dirsFailed: '保存输出目录失败',
@@ -94,11 +99,16 @@ window.__ModuleLoader__.load({
         saveFailed: 'Save failed',
         keyRequired: 'API key cannot be empty.',
         outputGroup: 'Output folders',
-        outputHint: 'Set separate save locations for images and videos. Leave a field empty to use its default. Absolute paths and ~ are supported; relative paths resolve from the DSH process working directory.',
+        outputHint: 'Choose separate save locations for images and videos. Click “Choose folder” to open the system folder picker; clear a folder to use its default.',
         imageDirLabel: 'Image output folder',
         videoDirLabel: 'Video output folder',
-        imageDirPlaceholder: 'Empty uses Pictures/AgnesOutputs',
-        videoDirPlaceholder: 'Empty uses Videos/AgnesOutputs',
+        imageDirPlaceholder: 'Default: Pictures/AgnesOutputs',
+        videoDirPlaceholder: 'Default: Videos/AgnesOutputs',
+        chooseDir: 'Choose folder',
+        clearDir: 'Clear (use default)',
+        pickFailed: 'Failed to open the folder picker',
+        pickCancelled: 'Selection cancelled',
+        pickBusy: 'Waiting for folder picker…',
         saveDirs: 'Save folders',
         dirsSaved: 'Output folders saved. New generations will use them immediately.',
         dirsFailed: 'Failed to save output folders',
@@ -152,6 +162,9 @@ window.__ModuleLoader__.load({
       '.dsha-keyRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       '.dsha-input{flex:1 1 320px;min-width:220px;height:32px;padding:0 10px;font:inherit;font-size:13px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.32));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));color:inherit;outline:none;box-sizing:border-box}',
       '.dsha-input:focus{border-color:var(--dsw-alias-button-info-fill,#4d6bfe);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-button-info-fill,#4d6bfe) 22%,transparent)}',
+      '.dsha-dirRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.dsha-dirValue{flex:1 1 320px;min-width:220px;height:32px;line-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.28));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.05));color:var(--dsw-alias-label-secondary,#6b7280);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}',
+      '.dsha-dirValue--set{color:var(--dsw-alias-label-primary,#1f2329)}',
       '.dsha-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;font:inherit;font-size:12px;font-weight:500;line-height:1;cursor:pointer;border-radius:8px;border:1px solid transparent;background:var(--dsw-alias-button-primary-fill,#2f6feb);color:var(--dsw-alias-label-primary-foreground,#fff);-webkit-text-fill-color:var(--dsw-alias-label-primary-foreground,#fff);white-space:nowrap;appearance:none;transition:opacity .1s ease,background-color .1s ease}',
       '.dsha-btn:disabled{cursor:not-allowed}',
       '.dsha-btn--quiet{background:transparent;color:var(--dsw-alias-label-secondary,#6b7280);-webkit-text-fill-color:currentColor;box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l1,rgba(127,127,127,.32))}',
@@ -210,6 +223,14 @@ window.__ModuleLoader__.load({
       if (body && body.code === 'settings-conflict') return t.conflict
       var msg = body && typeof body.message === 'string' && body.message ? body.message : ''
       return msg ? fallback + '：' + msg : fallback
+    }
+
+    function getDirectoryPicker(ctx) {
+      var uiWorkspace = ctx && typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : undefined
+      if (uiWorkspace && typeof uiWorkspace.pickDirectory === 'function') return uiWorkspace
+      var legacy = ctx && typeof ctx.get === 'function' ? ctx.get('workspaces') : undefined
+      if (!legacy || typeof legacy.pickDirectory !== 'function') legacy = ctx && ctx.workspaces
+      return legacy && typeof legacy.pickDirectory === 'function' ? legacy : null
     }
 
     function SettingsPage(props) {
@@ -340,6 +361,37 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function pickDir(setter) {
+        if (busy) return
+        var picker = getDirectoryPicker(props && props.ctx)
+        if (!picker) {
+          setNotice({ tone: 'error', text: t.pickFailed })
+          return
+        }
+        var pending
+        try {
+          pending = picker.pickDirectory()
+        } catch (e) {
+          setNotice({ tone: 'error', text: t.pickFailed + '：' + (e && e.message ? e.message : String(e)) })
+          return
+        }
+        setNotice(null)
+        setBusy('pick')
+        Promise.resolve(pending).then(function (selected) {
+          if (!mounted.current) return
+          setBusy('')
+          if (typeof selected === 'string' && selected) {
+            setter(selected)
+          } else if (selected !== null) {
+            setNotice({ tone: 'info', text: t.pickCancelled })
+          }
+        }).catch(function (e) {
+          if (!mounted.current) return
+          setBusy('')
+          setNotice({ tone: 'error', text: t.pickFailed + '：' + (e && e.message ? e.message : String(e)) })
+        })
+      }
+
       if (state.phase === 'loading') {
         return h('div', { className: 'dsha-page' },
           h('div', { className: 'dsha-head' }, h('h3', { className: 'dsha-title' }, t.title), h('p', { className: 'dsha-sub' }, t.subtitle)),
@@ -411,24 +463,42 @@ window.__ModuleLoader__.load({
           h('p', { className: 'dsha-hint' }, t.outputHint),
           h('div', { className: 'dsha-keyForm' },
             h('label', { className: 'dsha-switchLabel', htmlFor: 'dsha-imageDir' }, t.imageDirLabel),
-            h('input', {
-              id: 'dsha-imageDir', className: 'dsha-input', type: 'text',
-              autoComplete: 'off', spellCheck: false,
-              'aria-label': t.imageDirLabel, placeholder: t.imageDirPlaceholder,
-              value: imageDraft, disabled: !writable || working,
-              onChange: function (e) { setImageDraft(e.target.value); if (notice && notice.tone === 'error') setNotice(null) },
-              onKeyDown: function (e) { if (e.key === 'Enter' && dirsDirty && !working) onSaveDirs() },
-            })),
+            h('div', { className: 'dsha-dirRow' },
+              h('span', {
+                id: 'dsha-imageDir',
+                className: 'dsha-dirValue' + (imageDraft ? ' dsha-dirValue--set' : ''),
+                title: imageDraft || t.imageDirPlaceholder,
+                role: 'textbox', 'aria-readonly': 'true', 'aria-label': t.imageDirLabel,
+              }, imageDraft || t.imageDirPlaceholder),
+              h('button', {
+                type: 'button', className: 'dsha-btn dsha-btn--quiet',
+                disabled: !writable || working,
+                onClick: function () { pickDir(setImageDraft) },
+              }, busy === 'pick' ? t.pickBusy : t.chooseDir),
+              h('button', {
+                type: 'button', className: 'dsha-btn dsha-btn--quiet',
+                disabled: !writable || working || !imageDraft,
+                onClick: function () { setImageDraft(''); setNotice(null) },
+              }, t.clearDir))),
           h('div', { className: 'dsha-keyForm' },
             h('label', { className: 'dsha-switchLabel', htmlFor: 'dsha-videoDir' }, t.videoDirLabel),
-            h('input', {
-              id: 'dsha-videoDir', className: 'dsha-input', type: 'text',
-              autoComplete: 'off', spellCheck: false,
-              'aria-label': t.videoDirLabel, placeholder: t.videoDirPlaceholder,
-              value: videoDraft, disabled: !writable || working,
-              onChange: function (e) { setVideoDraft(e.target.value); if (notice && notice.tone === 'error') setNotice(null) },
-              onKeyDown: function (e) { if (e.key === 'Enter' && dirsDirty && !working) onSaveDirs() },
-            })),
+            h('div', { className: 'dsha-dirRow' },
+              h('span', {
+                id: 'dsha-videoDir',
+                className: 'dsha-dirValue' + (videoDraft ? ' dsha-dirValue--set' : ''),
+                title: videoDraft || t.videoDirPlaceholder,
+                role: 'textbox', 'aria-readonly': 'true', 'aria-label': t.videoDirLabel,
+              }, videoDraft || t.videoDirPlaceholder),
+              h('button', {
+                type: 'button', className: 'dsha-btn dsha-btn--quiet',
+                disabled: !writable || working,
+                onClick: function () { pickDir(setVideoDraft) },
+              }, busy === 'pick' ? t.pickBusy : t.chooseDir),
+              h('button', {
+                type: 'button', className: 'dsha-btn dsha-btn--quiet',
+                disabled: !writable || working || !videoDraft,
+                onClick: function () { setVideoDraft(''); setNotice(null) },
+              }, t.clearDir))),
           h('div', { className: 'dsha-keyRow' },
             h('button', {
               type: 'button', className: 'dsha-btn', disabled: !writable || working || !dirsDirty,
@@ -485,7 +555,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    var inject = ['slots']
+    var inject = ['slots', 'uiWorkspace', 'workspaces']
 
     function apply(ctx) {
       installStyles()

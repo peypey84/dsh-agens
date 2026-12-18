@@ -445,6 +445,17 @@ test('设置桥可分别保存图片和视频目录，保留密钥并支持清�
   }
 })
 
+test('settings UI uses a directory picker instead of text inputs for output folders', async () => {
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+
+  assert.match(source, /uiWorkspace/)
+  assert.match(source, /pickDirectory\(\)/)
+  assert.match(source, /chooseDir:/)
+  assert.match(source, /clearDir:/)
+  assert.doesNotMatch(source, /id: 'dsha-imageDir', className: 'dsha-input', type: 'text'/)
+  assert.doesNotMatch(source, /id: 'dsha-videoDir', className: 'dsha-input', type: 'text'/)
+})
+
 test('设置桥拒绝非字符串或过长的输出目录，且不写入配置', async () => {
   const service = createSettingsService()
   const bridge = mountSettingsBridge(service)

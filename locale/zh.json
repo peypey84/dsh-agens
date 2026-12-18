@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Agnes AI",
-    "description": "Agnes AI 生图与生视频插件：提供 agnes_image、agnes_video、agnes_video_status 三个工具；在 DSH「设置 → Agnes AI」中可随时开启/暂停插件、填写 API Key，并分别设置图片与视频输出目录，保存后立即生效，无需重启。",
+    "description": "Agnes AI 生图与生视频插件：提供 agnes_image、agnes_video、agnes_video_status 三个工具；在 DSH「设置 → Agnes AI」中可随时开启/暂停插件、填写 API Key，并分别选择图片与视频输出目录，保存后立即生效，无需重启。",
     "detail": "docs/DETAIL.md"
   }
 }
