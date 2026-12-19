@@ -456,6 +456,17 @@ test('settings UI uses a directory picker instead of text inputs for output fold
   assert.doesNotMatch(source, /id: 'dsha-videoDir', className: 'dsha-input', type: 'text'/)
 })
 
+test('manifest declares host-provided schemastery as a peer dependency', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+
+  assert.equal(pkg.name, 'dsh-agens')
+  assert.equal(pkg.private, undefined)
+  assert.equal(pkg.license, 'MIT')
+  assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '^3.20.0')
+  assert.equal(pkg.dependencies, undefined)
+  assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
+})
+
 test('设置桥拒绝非字符串或过长的输出目录，且不写入配置', async () => {
   const service = createSettingsService()
   const bridge = mountSettingsBridge(service)

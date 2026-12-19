@@ -1,6 +1,6 @@
 {
   "name": "dsh-agens",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Agnes AI 生图与生视频插件：agnes_image / agnes_video / agnes_video_status，并在 DSH 设置页提供插件开关、API Key 以及图片、视频各自的输出目录入口。",
   "license": "MIT",
   "publishConfig": {
@@ -27,7 +27,7 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs"
   },
-  "dependencies": {
+  "peerDependencies": {
     "@deepseek-ai/schemastery": "^3.20.0"
   },
   "engines": {

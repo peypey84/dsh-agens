@@ -20,9 +20,9 @@
 
 ## 设置页
 
-![Agnes AI 设置页：启用插件的开关与以掩码显示的 API Key 填写栏](docs/screenshots/agnes-settings.png)
+![Agnes AI 设置页：启用开关、掩码显示的 API Key，以及图片和视频输出目录与选择目录按钮](docs/screenshots/agnes-settings.png)
 
-*在 DSH「设置 → Agnes AI」中启用工具并保存 API Key；密钥默认以圆点掩码显示。*
+*在 DSH「设置 → Agnes AI」中启用工具、保存 API Key，并分别选择图片和视频输出目录；密钥默认以圆点掩码显示。*
 
 1. 打开 **DSH 设置 → Agnes AI**。
 2. 确认 **启用 Agnes 工具** 已打开。关闭后插件仍然加载，但工具不会请求 Agnes API；重新开启即可恢复。
@@ -41,13 +41,13 @@ API Key 保存在本机当前 DSH profile 中，并声明为 secret 角色。设
 - 能够访问 npm registry、Agnes API 以及生成结果的文件下载地址。
 - 一个可用的 Agnes API Key；调用产生的用量按你在 Agnes 的账户规则计费。
 
-在 DSH 的插件管理器中安装 `dsh-agens@1.2.0`。也可以在已配置好 DSH 命令行环境的终端执行：
+在 DSH 的插件管理器中安装 `dsh-agens@1.2.1`。也可以在已配置好 DSH 命令行环境的终端执行：
 
 ```sh
-dsh plugin add dsh-agens@1.2.0
+dsh plugin add dsh-agens@1.2.1
 ```
 
-插件声明了运行所需的 `@deepseek-ai/schemastery` 依赖，不需要手动安装其他全局 Node 包。安装或启用后，按 DSH 提示刷新界面即可在设置页和工具列表看到它。
+插件将随 DSH 提供的 `@deepseek-ai/schemastery` 声明为 `peerDependencies`，不需要手动安装其他全局 Node 包。安装或启用后，按 DSH 提示刷新界面即可在设置页和工具列表看到它。
 
 ## 使用示例
 
